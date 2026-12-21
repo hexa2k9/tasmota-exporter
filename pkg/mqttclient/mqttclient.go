@@ -69,7 +69,11 @@ func (mc *MqttClient) AddSubscription(topic string, callback mqtt.MessageHandler
 
 func (mc *MqttClient) subscribe(topic string, callback mqtt.MessageHandler) {
 	token := mc.c.Subscribe(topic, 1, callback)
-	if token.WaitTimeout(10*time.Second) && token.Error() != nil {
+	if !token.WaitTimeout(10 * time.Second) {
+		slog.Error("timeout subscribing", "topic", topic)
+		return
+	}
+	if token.Error() != nil {
 		slog.Error("can't subscribe", "topic", topic, "error", token.Error())
 		return
 	}
