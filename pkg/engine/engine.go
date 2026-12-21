@@ -58,7 +58,7 @@ func (e *Engine) messageProcessor(_ mqtt.Client, m mqtt.Message) {
 		e.plainMetrics.Update(topic, map[string]any{"online": value})
 		return
 	}
-	if strings.HasPrefix(topic, "tele/") {
+	if strings.HasPrefix(topic, "tele/") && !m.Retained() {
 		e.setDevice(metrics.Device(topic), true)
 	}
 	e.plainMetrics.Update(topic, metrics.Extract(m.Payload()))
