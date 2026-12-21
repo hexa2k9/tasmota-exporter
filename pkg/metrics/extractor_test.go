@@ -70,3 +70,31 @@ func TestExtractInvalid(t *testing.T) {
 		t.Fatalf("expected empty map, got %v", got)
 	}
 }
+
+func TestExtractSkipsUnsupportedValues(t *testing.T) {
+	got := Extract([]byte(`{
+  "Mixed": [1, "x"],
+  "Empty": [],
+  "Null": null,
+  "---": 5,
+  "Words": ["a", "b"],
+  "Text": "hello",
+  "Lower": "off",
+  "Nested": {"Deep": {"Flag": false}}
+}`))
+	want := map[string]any{
+		"text":             "hello",
+		"lower":            0.,
+		"nested_deep_flag": 0.,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %#v, want %#v", got, want)
+	}
+}
+
+func TestExtractBinaryPowerLock(t *testing.T) {
+	got := Extract([]byte(`{"Status": {"PowerLock": "100"}}`))
+	if want := []float64{0, 0, 1}; !reflect.DeepEqual(got["status_power_lock"], want) {
+		t.Fatalf("got %#v, want %#v", got["status_power_lock"], want)
+	}
+}

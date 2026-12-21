@@ -1,8 +1,10 @@
 package metrics
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -71,6 +73,8 @@ func TestDevice(t *testing.T) {
 		"tele/plug/STATE":         "plug",
 		"stat/plug/STATUS0":       "plug",
 		"tele/home/kitchen/STATE": "home/kitchen",
+		"plug/STATE":              "plug",
+		"STATE":                   "",
 	} {
 		if got := Device(in); got != want {
 			t.Errorf("Device(%q) = %q, want %q", in, got, want)
@@ -81,9 +85,43 @@ func TestDevice(t *testing.T) {
 func TestCleaner(t *testing.T) {
 	pm := NewPlainMetrics()
 	pm.Update("stat/plug/STATUS0", Extract(status0("plug", "10.0.0.1", "1")))
-	pm.metrics["plug"].lastAccessed = pm.metrics["plug"].lastAccessed.Add(-2 * 60e9)
+	pm.metrics["plug"].lastAccessed = pm.metrics["plug"].lastAccessed.Add(-2 * time.Minute)
 	NewCleaner(pm, 1).removeInactive()
 	if len(pm.metrics) != 0 {
 		t.Fatalf("expected inactive device to be removed")
 	}
+}
+
+func TestCollectMixedChannelledAndPlainValues(t *testing.T) {
+	// A key reported as array by one device and as single value by another
+	// must carry the channel label on both, or the family would be inconsistent.
+	pm := NewPlainMetrics()
+	pm.Update("stat/a/STATUS0", Extract(status0("a", "10.0.0.1", "1")))
+	pm.Update("tele/a/SENSOR", Extract([]byte(`{"ENERGY": {"Power": 3}}`)))
+	pm.Update("stat/b/STATUS0", Extract(status0("b", "10.0.0.2", "1")))
+	pm.Update("tele/b/SENSOR", Extract([]byte(`{"ENERGY": {"Power": [1, 2]}}`)))
+
+	reg := prometheus.NewPedanticRegistry()
+	reg.MustRegister(NewMetrics(pm))
+	n, err := testutil.GatherAndCount(reg, "tasmota_energy_power")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 3 {
+		t.Fatalf("expected 3 samples, got %d", n)
+	}
+}
+
+func TestUpdateIgnoresEmptyData(t *testing.T) {
+	pm := NewPlainMetrics()
+	pm.Update("tele/plug/LWT", map[string]any{})
+	if len(pm.metrics) != 0 {
+		t.Fatal("empty update must not create a device")
+	}
+}
+
+func TestCleanerStartStopsOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	NewCleaner(NewPlainMetrics(), 1).Start(ctx)
+	cancel()
 }

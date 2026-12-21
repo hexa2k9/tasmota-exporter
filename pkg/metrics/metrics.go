@@ -2,7 +2,8 @@ package metrics
 
 import (
 	"log/slog"
-	"sort"
+	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -50,13 +51,7 @@ func (m *Metrics) Collect(ch chan<- prometheus.Metric) {
 		}
 	}
 
-	devices := make([]string, 0, len(m.pm.metrics))
-	for device := range m.pm.metrics {
-		devices = append(devices, device)
-	}
-	sort.Strings(devices)
-
-	for _, device := range devices {
+	for _, device := range slices.Sorted(maps.Keys(m.pm.metrics)) {
 		sm := m.pm.metrics[device]
 		labels, ok := baseLabels(device, sm.Metrics)
 		if !ok {
@@ -95,8 +90,8 @@ func baseLabels(device string, values map[string]any) ([]string, bool) {
 func send(ch chan<- prometheus.Metric, key string, value float64, labels []string, channel string) {
 	names, values := labelNames, labels
 	if channel != "" {
-		names = append(append([]string{}, labelNames...), "channel")
-		values = append(append([]string{}, labels...), channel)
+		names = append(slices.Clone(labelNames), "channel")
+		values = append(slices.Clone(labels), channel)
 	}
 	desc := prometheus.NewDesc(prometheus.BuildFQName(namespace, "", key), "Tasmota value "+key, names, nil)
 	metric, err := prometheus.NewConstMetric(desc, prometheus.GaugeValue, value, values...)
@@ -111,8 +106,8 @@ func sendInfo(ch chan<- prometheus.Metric, values map[string]any, labels []strin
 	if _, ok := values["status_fwr_version"].(string); !ok {
 		return
 	}
-	names := append([]string{}, labelNames...)
-	infoValues := append([]string{}, labels...)
+	names := slices.Clone(labelNames)
+	infoValues := slices.Clone(labels)
 	for _, f := range infoFields {
 		s, _ := values[f.key].(string)
 		names = append(names, f.label)

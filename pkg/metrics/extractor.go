@@ -6,10 +6,12 @@ import (
 	"strings"
 )
 
-var matchFirstCap = regexp.MustCompile("(.)([A-Z][a-z]+)")
-var matchAllCap = regexp.MustCompile("([a-z0-9])([A-Z])")
-var matchInvalidChar = regexp.MustCompile("[^a-z0-9_]+")
-var matchBinary = regexp.MustCompile("^[01]+$")
+var (
+	matchFirstCap    = regexp.MustCompile("(.)([A-Z][a-z]+)")
+	matchAllCap      = regexp.MustCompile("([a-z0-9])([A-Z])")
+	matchInvalidChar = regexp.MustCompile("[^a-z0-9_]+")
+	matchBinary      = regexp.MustCompile("^[01]+$")
+)
 
 // binaryKeys are fields that Tasmota (since 14.x) reports as a binary string,
 // one digit per relay with relay 1 as the rightmost digit, e.g. "Power":"01".

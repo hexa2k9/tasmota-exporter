@@ -1,6 +1,6 @@
 services:
   tasmota-exporter:
-    image: ghcr.io/bouni/tasmota-exporter:latest
+    image: ghcr.io/hexa2k9/tasmota-exporter:latest
     environment:
       MQTT_HOSTNAME: 192.168.1.10
       MQTT_PORT: 1883

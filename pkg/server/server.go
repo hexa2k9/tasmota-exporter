@@ -22,11 +22,7 @@ func NewServer(port int) *Server {
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("ok"))
 	})
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
-			http.NotFound(w, r)
-			return
-		}
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`<html><head><title>Tasmota Exporter</title></head><body><h1>Tasmota Exporter</h1><p><a href="/metrics">Metrics</a></p></body></html>`))
 	})
 
@@ -35,6 +31,9 @@ func NewServer(port int) *Server {
 			Addr:              ":" + strconv.Itoa(port),
 			Handler:           mux,
 			ReadHeaderTimeout: 5 * time.Second,
+			ReadTimeout:       10 * time.Second,
+			WriteTimeout:      30 * time.Second,
+			IdleTimeout:       time.Minute,
 		},
 		port: port,
 	}

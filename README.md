@@ -1,10 +1,10 @@
 # Tasmota Prometheus Exporter
 
-[![Test](https://github.com/Bouni/tasmota-exporter/actions/workflows/test.yml/badge.svg)](https://github.com/Bouni/tasmota-exporter/actions/workflows/test.yml)
-[![Docker](https://github.com/Bouni/tasmota-exporter/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/Bouni/tasmota-exporter/pkgs/container/tasmota-exporter)
+[![Test](https://github.com/hexa2k9/tasmota-exporter/actions/workflows/test.yml/badge.svg)](https://github.com/hexa2k9/tasmota-exporter/actions/workflows/test.yml)
+[![Docker](https://github.com/hexa2k9/tasmota-exporter/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/hexa2k9/tasmota-exporter/pkgs/container/tasmota-exporter)
 
-A Prometheus exporter for [Tasmota-enabled](https://tasmota.github.io/docs) devices.  
-It subscribes to the topics `tele/+/+` and `stat/++` to which Tasmota devices send their updates.
+A Prometheus exporter for [Tasmota-enabled](https://tasmota.github.io/docs) devices.
+It subscribes to the topics `tele/+/+` and `stat/+/+` to which Tasmota devices send their updates.
 
 ![Grafana dashboard](grafana/dashboard.png)
 
@@ -27,6 +27,7 @@ chmod +x tasmota-exporter
 ```
 
 Before running the application, you have to define the following environment variables:
+
 ```yaml
 MQTT_HOSTNAME: #optional. default is localhost
 MQTT_PORT: #optional. default is 1883
@@ -55,7 +56,7 @@ Then run it using:
 
 ### Using Docker
 
-The exporter is also available as a multi-arch (amd64, arm64) [Docker image](https://github.com/Bouni/tasmota-exporter/pkgs/container/tasmota-exporter).
+The exporter is also available as a multi-arch (amd64, arm64) [Docker image](https://github.com/hexa2k9/tasmota-exporter/pkgs/container/tasmota-exporter).
 You can run it using the following example and pass configuration environment variables:
 
 ```bash
@@ -68,7 +69,7 @@ docker run \
   -p 9092:9092 \
   --restart unless-stopped \
   --name tasmota-exporter \
-  ghcr.io/bouni/tasmota-exporter:latest
+  ghcr.io/hexa2k9/tasmota-exporter:latest
 ```
 
 ### Using docker-compose
@@ -78,7 +79,7 @@ You can run it using docker-compose and the [template](compose/docker-compose.ym
 ```yaml
 services:
   tasmota-exporter:
-    image: ghcr.io/bouni/tasmota-exporter:latest
+    image: ghcr.io/hexa2k9/tasmota-exporter:latest
     environment:
       MQTT_HOSTNAME: 192.168.1.10
       MQTT_PORT: 1883

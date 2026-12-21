@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -15,20 +16,25 @@ import (
 	"github.com/dyrkin/tasmota-exporter/pkg/server"
 )
 
-func abort(msg string, args ...any) {
-	slog.Error(msg, args...)
-	os.Exit(1)
+func main() {
+	if err := run(); err != nil {
+		slog.Error("exiting", "error", err)
+		os.Exit(1)
+	}
 }
 
-func main() {
+func run() error {
 	v, err := ReadEnv()
 	if err != nil {
-		abort("Can't read env variables, exiting.", "error", err)
+		return fmt.Errorf("can't read env variables: %w", err)
 	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	pm := metrics.NewPlainMetrics()
 	prometheus.MustRegister(metrics.NewMetrics(pm))
-	metrics.NewCleaner(pm, v.removeWhenInactiveMinutes).Start()
+	metrics.NewCleaner(pm, v.removeWhenInactiveMinutes).Start(ctx)
 
 	mqttClient := mqttclient.NewMqttClient(v.mqttHost, v.mqttPort, v.mqttUsername, v.mqttPassword, v.mqttClientId, v.mqttTLS)
 	prometheus.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
@@ -44,13 +50,12 @@ func main() {
 
 	e := engine.NewEngine(mqttClient, pm, v.statusUpdateSeconds)
 	e.Subscribe(v.mqttTopics)
-	e.Start()
+	e.Start(ctx)
 	mqttClient.Connect()
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	defer mqttClient.Disconnect()
 
 	if err := server.NewServer(v.serverPort).Run(ctx); err != nil {
-		abort("Failed to run server", "error", err)
+		return fmt.Errorf("failed to run server: %w", err)
 	}
+	return nil
 }

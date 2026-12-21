@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"log/slog"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -16,11 +17,11 @@ type SourceMetrics struct {
 // (tele/<device>/..., stat/<device>/...) are merged into one entry per device.
 type PlainMetrics struct {
 	metrics map[string]*SourceMetrics
-	lock    *sync.Mutex
+	lock    sync.Mutex
 }
 
 func NewPlainMetrics() *PlainMetrics {
-	return &PlainMetrics{map[string]*SourceMetrics{}, &sync.Mutex{}}
+	return &PlainMetrics{metrics: map[string]*SourceMetrics{}}
 }
 
 // Device returns the device part of a Tasmota topic "<prefix>/<device>/<command>".
@@ -48,7 +49,5 @@ func (m *PlainMetrics) Update(topic string, data map[string]any) {
 
 	deviceMetrics := m.metrics[device]
 	deviceMetrics.lastAccessed = time.Now()
-	for k, v := range data {
-		deviceMetrics.Metrics[k] = v
-	}
+	maps.Copy(deviceMetrics.Metrics, data)
 }

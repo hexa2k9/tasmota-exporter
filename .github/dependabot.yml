@@ -7,6 +7,8 @@ updates:
       interval: "daily"
     assignees:
       - "hexa2k9"
+    cooldown:
+      default-days: 3
 
   - package-ecosystem: "docker"
     directory: "/"
@@ -15,6 +17,8 @@ updates:
       interval: "daily"
     assignees:
       - "hexa2k9"
+    cooldown:
+      default-days: 3
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -23,3 +27,5 @@ updates:
       interval: "daily"
     assignees:
       - "hexa2k9"
+    cooldown:
+      default-days: 3

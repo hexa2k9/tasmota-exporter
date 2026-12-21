@@ -1,9 +1,10 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -11,19 +12,24 @@ import (
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 
 	"github.com/dyrkin/tasmota-exporter/pkg/metrics"
-	"github.com/dyrkin/tasmota-exporter/pkg/mqttclient"
 )
+
+// broker is the part of the MQTT client the engine depends on.
+type broker interface {
+	AddSubscription(topic string, callback mqtt.MessageHandler)
+	SendCommand(topic, payload string) error
+}
 
 type Engine struct {
 	devices             map[string]bool // device -> online
-	lock                *sync.Mutex
-	mqttClient          *mqttclient.MqttClient
+	lock                sync.Mutex
+	mqttClient          broker
 	plainMetrics        *metrics.PlainMetrics
 	statusUpdateSeconds int
 }
 
-func NewEngine(mqttClient *mqttclient.MqttClient, pm *metrics.PlainMetrics, statusUpdateSeconds int) *Engine {
-	return &Engine{map[string]bool{}, &sync.Mutex{}, mqttClient, pm, statusUpdateSeconds}
+func NewEngine(mqttClient broker, pm *metrics.PlainMetrics, statusUpdateSeconds int) *Engine {
+	return &Engine{devices: map[string]bool{}, mqttClient: mqttClient, plainMetrics: pm, statusUpdateSeconds: statusUpdateSeconds}
 }
 
 // Subscribe registers the topics with the MQTT client. They are (re)subscribed
@@ -34,13 +40,20 @@ func (e *Engine) Subscribe(mqttListenTopics []string) {
 	}
 }
 
-// Start requests a Status 0 from every known online device periodically.
-func (e *Engine) Start() {
-	ticker := time.NewTicker(time.Duration(e.statusUpdateSeconds) * time.Second)
+// Start requests a Status 0 from every known online device periodically
+// until ctx is cancelled.
+func (e *Engine) Start(ctx context.Context) {
 	go func() {
-		for range ticker.C {
-			for _, device := range e.onlineDevices() {
-				e.requestStatus(device)
+		ticker := time.NewTicker(time.Duration(e.statusUpdateSeconds) * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				for _, device := range e.onlineDevices() {
+					e.requestStatus(device)
+				}
 			}
 		}
 	}()
@@ -82,13 +95,13 @@ func (e *Engine) setDevice(device string, online bool) {
 func (e *Engine) onlineDevices() []string {
 	e.lock.Lock()
 	defer e.lock.Unlock()
-	devices := []string{}
+	var devices []string
 	for device, online := range e.devices {
 		if online {
 			devices = append(devices, device)
 		}
 	}
-	sort.Strings(devices)
+	slices.Sort(devices)
 	return devices
 }
 

@@ -3,6 +3,7 @@ package mqttclient
 import (
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -52,6 +53,11 @@ func (mc *MqttClient) Connect() {
 	mc.c.Connect()
 }
 
+// Disconnect closes the connection, giving in-flight work 250ms to finish.
+func (mc *MqttClient) Disconnect() {
+	mc.c.Disconnect(250)
+}
+
 // IsConnected reports whether the connection to the broker is up.
 func (mc *MqttClient) IsConnected() bool {
 	return mc.c.IsConnectionOpen()
@@ -91,7 +97,7 @@ func (mc *MqttClient) SendCommand(topic, payload string) error {
 func (mc *MqttClient) connectionHandler(_ mqtt.Client) {
 	slog.Info("mqtt connected")
 	mc.lock.Lock()
-	subscriptions := append([]subscription{}, mc.subscriptions...)
+	subscriptions := slices.Clone(mc.subscriptions)
 	mc.lock.Unlock()
 	for _, s := range subscriptions {
 		mc.subscribe(s.topic, s.callback)

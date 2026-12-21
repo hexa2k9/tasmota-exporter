@@ -17,46 +17,51 @@ type vars struct {
 
 func ReadEnv() (*vars, error) {
 	v := &vars{}
+	var err error
 	v.mqttHost = orDefault(os.Getenv("MQTT_HOSTNAME"), "localhost")
-	mqttPort, err := strconv.Atoi(orDefault(os.Getenv("MQTT_PORT"), "1883"))
-	if err != nil {
-		return nil, fmt.Errorf("can't parse provided mqtt port: %s", err)
+	if v.mqttPort, err = intEnv("MQTT_PORT", "1883", 1, 65535); err != nil {
+		return nil, err
 	}
-	v.mqttPort = mqttPort
 	mqttTLS, err := strconv.ParseBool(orDefault(os.Getenv("MQTT_TLS"), "false"))
 	if err != nil {
-		return nil, fmt.Errorf("can't parse MQTT_TLS: %s", err)
+		return nil, fmt.Errorf("can't parse MQTT_TLS: %w", err)
 	}
 	v.mqttTLS = mqttTLS
-	v.mqttUsername = orDefault(os.Getenv("MQTT_USERNAME"), "")
-	v.mqttPassword = orDefault(os.Getenv("MQTT_PASSWORD"), "")
+	v.mqttUsername = os.Getenv("MQTT_USERNAME")
+	v.mqttPassword = os.Getenv("MQTT_PASSWORD")
 	v.mqttClientId = orDefault(os.Getenv("MQTT_CLIENT_ID"), "prometheus_tasmota_exporter")
-	serverPort, err := strconv.Atoi(orDefault(os.Getenv("PROMETHEUS_EXPORTER_PORT"), "9092"))
-	if err != nil {
-		return nil, fmt.Errorf("can't parse provided server port: %s", err)
+	if v.serverPort, err = intEnv("PROMETHEUS_EXPORTER_PORT", "9092", 1, 65535); err != nil {
+		return nil, err
 	}
-	v.serverPort = serverPort
-	removeWhenInactiveMinutes, err := strconv.Atoi(orDefault(os.Getenv("REMOVE_WHEN_INACTIVE_MINUTES"), "1"))
-	if err != nil {
-		return nil, fmt.Errorf("can't parse provided timeout: %s", err)
+	if v.removeWhenInactiveMinutes, err = intEnv("REMOVE_WHEN_INACTIVE_MINUTES", "1", 1, 1<<20); err != nil {
+		return nil, err
 	}
-	v.removeWhenInactiveMinutes = removeWhenInactiveMinutes
 	v.mqttTopics = orDefaultList(os.Getenv("MQTT_TOPICS"), "tele/+/+, stat/+/+")
-	statusUpdateSeconds, err := strconv.Atoi(orDefault(os.Getenv("STATUS_UPDATE_SECONDS"), "5"))
-	if err != nil || statusUpdateSeconds < 1 {
-		return nil, fmt.Errorf("can't parse provided status update interval (must be >= 1): %v", err)
+	if v.statusUpdateSeconds, err = intEnv("STATUS_UPDATE_SECONDS", "5", 1, 1<<20); err != nil {
+		return nil, err
 	}
-	v.statusUpdateSeconds = statusUpdateSeconds
 
 	logLevelStr := orDefault(os.Getenv("LOG_LEVEL"), "info")
 	var logLevel slog.Level
 	if err := logLevel.UnmarshalText([]byte(logLevelStr)); err != nil {
-		return nil, fmt.Errorf("can't parse provided log level %q: %s", logLevelStr, err)
+		return nil, fmt.Errorf("can't parse provided log level %q: %w", logLevelStr, err)
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
 		Level: logLevel,
 	})))
 	return v, nil
+}
+
+// intEnv reads an integer env variable that must be within [minValue, maxValue].
+func intEnv(name, def string, minValue, maxValue int) (int, error) {
+	n, err := strconv.Atoi(orDefault(os.Getenv(name), def))
+	if err != nil {
+		return 0, fmt.Errorf("can't parse %s: %w", name, err)
+	}
+	if n < minValue || n > maxValue {
+		return 0, fmt.Errorf("%s must be between %d and %d, got %d", name, minValue, maxValue, n)
+	}
+	return n, nil
 }
 
 func orDefault(value string, def string) string {
@@ -68,10 +73,7 @@ func orDefault(value string, def string) string {
 
 // read env variable, split per comma, trim the values, and return them as a list of strings
 func orDefaultList(value string, def string) []string {
-	if value == "" {
-		return splitAndTrim(def)
-	}
-	return splitAndTrim(value)
+	return splitAndTrim(orDefault(value, def))
 }
 
 func splitAndTrim(value string) []string {

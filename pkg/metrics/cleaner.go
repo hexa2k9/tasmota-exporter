@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"context"
 	"log/slog"
 	"time"
 )
@@ -15,11 +16,18 @@ func NewCleaner(pm *PlainMetrics, removeWhenInactiveMinutes int) *Cleaner {
 	return &Cleaner{pm, removeWhenInactiveMinutes}
 }
 
-func (c *Cleaner) Start() {
-	ticker := time.NewTicker(5 * time.Second)
+// Start removes inactive devices periodically until ctx is cancelled.
+func (c *Cleaner) Start(ctx context.Context) {
 	go func() {
-		for range ticker.C {
-			c.removeInactive()
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				c.removeInactive()
+			}
 		}
 	}()
 	slog.Debug("scheduled metrics cleanup")
