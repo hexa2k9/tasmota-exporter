@@ -3,24 +3,42 @@ package mqttclient
 import (
 	"fmt"
 	"log/slog"
-	"syscall"
+	"sync"
+	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 )
 
-type MqttClient struct {
-	c mqtt.Client
+type subscription struct {
+	topic    string
+	callback mqtt.MessageHandler
 }
 
-func NewMqttClient(host string, port int, user, password string, client_id string) *MqttClient {
+type MqttClient struct {
+	c             mqtt.Client
+	lock          sync.Mutex
+	subscriptions []subscription
+}
+
+// NewMqttClient creates a client that reconnects on its own and subscribes
+// again after every (re)connect. Set useTLS to connect via ssl:// using the
+// system's root certificates.
+func NewMqttClient(host string, port int, user, password, clientId string, useTLS bool) *MqttClient {
 	mqttClient := &MqttClient{}
+	scheme := "tcp"
+	if useTLS {
+		scheme = "ssl"
+	}
 	options := mqtt.NewClientOptions()
-	options.AddBroker(fmt.Sprintf("tcp://%s:%d", host, port))
-	options.SetClientID(client_id)
+	options.AddBroker(fmt.Sprintf("%s://%s:%d", scheme, host, port))
+	options.SetClientID(clientId)
 	options.SetUsername(user)
 	options.SetPassword(password)
-	options.SetCleanSession(false)
+	options.SetCleanSession(true)
 	options.SetAutoReconnect(true)
+	options.SetConnectRetry(true)
+	options.SetConnectRetryInterval(10 * time.Second)
+	options.SetMaxReconnectInterval(time.Minute)
 	options.OnConnect = mqttClient.connectionHandler
 	options.OnConnectionLost = mqttClient.connectionLostHandler
 
@@ -29,35 +47,57 @@ func NewMqttClient(host string, port int, user, password string, client_id strin
 	return mqttClient
 }
 
-func (mc *MqttClient) Connect() error {
-	token := mc.c.Connect()
-	if token.Wait() && token.Error() != nil {
-		return token.Error()
-	}
-	return nil
+// Connect starts connecting in the background; it retries until the broker is reachable.
+func (mc *MqttClient) Connect() {
+	mc.c.Connect()
 }
 
-func (mc *MqttClient) Subscribe(topic string, callback mqtt.MessageHandler) error {
-	token := mc.c.Subscribe(topic, 1, callback)
-	if token.Wait() && token.Error() != nil {
-		return token.Error()
+// IsConnected reports whether the connection to the broker is up.
+func (mc *MqttClient) IsConnected() bool {
+	return mc.c.IsConnectionOpen()
+}
+
+// AddSubscription registers a topic that is subscribed on every connect.
+func (mc *MqttClient) AddSubscription(topic string, callback mqtt.MessageHandler) {
+	mc.lock.Lock()
+	mc.subscriptions = append(mc.subscriptions, subscription{topic, callback})
+	mc.lock.Unlock()
+	if mc.c.IsConnectionOpen() {
+		mc.subscribe(topic, callback)
 	}
-	return nil
+}
+
+func (mc *MqttClient) subscribe(topic string, callback mqtt.MessageHandler) {
+	token := mc.c.Subscribe(topic, 1, callback)
+	if !token.WaitTimeout(10 * time.Second) {
+		slog.Error("timeout subscribing", "topic", topic)
+		return
+	}
+	if token.Error() != nil {
+		slog.Error("can't subscribe", "topic", topic, "error", token.Error())
+		return
+	}
+	slog.Info("subscribed", "topic", topic)
 }
 
 func (mc *MqttClient) SendCommand(topic, payload string) error {
 	token := mc.c.Publish(topic, 1, false, []byte(payload))
-	if token.Wait() && token.Error() != nil {
-		return token.Error()
+	if !token.WaitTimeout(10 * time.Second) {
+		return fmt.Errorf("timeout publishing to %s", topic)
 	}
-	return nil
+	return token.Error()
 }
 
-func (mc *MqttClient) connectionHandler(c mqtt.Client) {
+func (mc *MqttClient) connectionHandler(_ mqtt.Client) {
 	slog.Info("mqtt connected")
+	mc.lock.Lock()
+	subscriptions := append([]subscription{}, mc.subscriptions...)
+	mc.lock.Unlock()
+	for _, s := range subscriptions {
+		mc.subscribe(s.topic, s.callback)
+	}
 }
 
 func (mc *MqttClient) connectionLostHandler(_ mqtt.Client, err error) {
-	slog.Error("mqtt disconnected, exiting.", "reason", err)
-	syscall.Exit(1)
+	slog.Error("mqtt connection lost, reconnecting", "reason", err)
 }

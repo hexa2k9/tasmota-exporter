@@ -12,6 +12,7 @@ type vars struct {
 	mqttHost, mqttUsername, mqttPassword, mqttClientId                   string
 	mqttPort, serverPort, removeWhenInactiveMinutes, statusUpdateSeconds int
 	mqttTopics                                                           []string
+	mqttTLS                                                              bool
 }
 
 func ReadEnv() (*vars, error) {
@@ -22,6 +23,11 @@ func ReadEnv() (*vars, error) {
 		return nil, fmt.Errorf("can't parse provided mqtt port: %s", err)
 	}
 	v.mqttPort = mqttPort
+	mqttTLS, err := strconv.ParseBool(orDefault(os.Getenv("MQTT_TLS"), "false"))
+	if err != nil {
+		return nil, fmt.Errorf("can't parse MQTT_TLS: %s", err)
+	}
+	v.mqttTLS = mqttTLS
 	v.mqttUsername = orDefault(os.Getenv("MQTT_USERNAME"), "")
 	v.mqttPassword = orDefault(os.Getenv("MQTT_PASSWORD"), "")
 	v.mqttClientId = orDefault(os.Getenv("MQTT_CLIENT_ID"), "prometheus_tasmota_exporter")
@@ -37,8 +43,8 @@ func ReadEnv() (*vars, error) {
 	v.removeWhenInactiveMinutes = removeWhenInactiveMinutes
 	v.mqttTopics = orDefaultList(os.Getenv("MQTT_TOPICS"), "tele/+/+, stat/+/+")
 	statusUpdateSeconds, err := strconv.Atoi(orDefault(os.Getenv("STATUS_UPDATE_SECONDS"), "5"))
-	if err != nil {
-		return nil, fmt.Errorf("can't parse provided status update interval: %s", err)
+	if err != nil || statusUpdateSeconds < 1 {
+		return nil, fmt.Errorf("can't parse provided status update interval (must be >= 1): %v", err)
 	}
 	v.statusUpdateSeconds = statusUpdateSeconds
 

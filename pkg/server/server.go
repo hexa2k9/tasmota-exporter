@@ -1,13 +1,14 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-
-	"github.com/dyrkin/tasmota-exporter/pkg/metrics"
 )
 
 type Server struct {
@@ -15,27 +16,49 @@ type Server struct {
 	port       int
 }
 
-func NewServer(port int, metrics *metrics.Metrics) *Server {
+func NewServer(port int) *Server {
 	mux := http.NewServeMux()
-	httpServer := &http.Server{
-		Addr:    ":" + strconv.Itoa(port),
-		Handler: mux,
-	}
-
-	s := &Server{
-		httpServer: httpServer,
-		port:       port,
-	}
-
-	mux.HandleFunc("/metrics", func(writer http.ResponseWriter, request *http.Request) {
-		metrics.Refresh()
-		promhttp.Handler().ServeHTTP(writer, request)
+	mux.Handle("/metrics", promhttp.Handler())
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`<html><head><title>Tasmota Exporter</title></head><body><h1>Tasmota Exporter</h1><p><a href="/metrics">Metrics</a></p></body></html>`))
 	})
 
-	return s
+	return &Server{
+		httpServer: &http.Server{
+			Addr:              ":" + strconv.Itoa(port),
+			Handler:           mux,
+			ReadHeaderTimeout: 5 * time.Second,
+		},
+		port: port,
+	}
 }
 
-func (s *Server) Start() error {
-	slog.Info("Started listening", "port", s.port)
-	return s.httpServer.ListenAndServe()
+// Run serves until ctx is cancelled, then shuts down gracefully.
+func (s *Server) Run(ctx context.Context) error {
+	errCh := make(chan error, 1)
+	go func() {
+		slog.Info("started listening", "port", s.port)
+		if err := s.httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+	}
+
+	slog.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return s.httpServer.Shutdown(shutdownCtx)
 }
