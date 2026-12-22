@@ -3,50 +3,50 @@ updates:
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
-      time: "06:00"
-      interval: "daily"
+      day: "sunday"
+      interval: "weekly"
     assignees:
       - "hexa2k9"
     cooldown:
       default-days: 3
     groups:
       golang:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      golang-major:
+        patterns: ["*"]
+        update-types: ["major"]
 
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
-      time: "06:00"
-      interval: "daily"
+      day: "sunday"
+      interval: "weekly"
     assignees:
       - "hexa2k9"
     cooldown:
       default-days: 3
     groups:
       docker:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      docker-major:
+        patterns: ["*"]
+        update-types: ["major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      time: "06:00"
-      interval: "daily"
+      day: "sunday"
+      interval: "weekly"
     assignees:
       - "hexa2k9"
     cooldown:
       default-days: 3
     groups:
-      github-actions:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
+      actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      actions-major:
+        patterns: ["*"]
+        update-types: ["major"]
