@@ -1,9 +1,11 @@
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine3.25 AS builder
+FROM --platform=$BUILDPLATFORM cgr.dev/chainguard/wolfi-base:latest AS builder
 
 ARG TARGETOS
 ARG TARGETARCH
 
 WORKDIR /src
+
+RUN apk add --no-cache go-1.27
 
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
@@ -15,7 +17,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w" -o /out/app ./cmd
 
-FROM alpine:3.25
+FROM cgr.dev/chainguard/wolfi-base:latest
 
 WORKDIR /work
 COPY --from=builder /out/app app
